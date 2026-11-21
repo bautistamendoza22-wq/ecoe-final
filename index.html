@@ -2446,7 +2446,8 @@ function aiUI(){
 function openAI(){$('aiPanel').hidden=false;aiUI();$('aiPanel').scrollIntoView({behavior:'smooth',block:'start'})}
 $('aiBtn').onclick=()=>{if($('aiPanel').hidden)openAI();else $('aiPanel').hidden=true};
 $('aiHintBtn').onclick=openAI;
-$('aiClose').onclick=()=>{$('aiPanel').hidden=true};
+const aiPanelDone=()=>{const f=window.afterAIPanel;window.afterAIPanel=null;f&&setTimeout(f,300)};
+$('aiClose').onclick=()=>{$('aiPanel').hidden=true;aiPanelDone()};
 $('aiProv').onchange=()=>{const p=$('aiProv').value;$('aiModel').innerHTML=modelOpts(store.ai&&store.ai.prov===p?store.ai:{prov:p});$('aiSteps').innerHTML=PROV[p].steps.map(s=>`<li>${s}</li>`).join('')};
 $('aiAll').onchange=()=>{$('aiModel').innerHTML=modelOpts(store.ai&&store.ai.prov===$('aiProv').value?store.ai:{prov:$('aiProv').value})};
 $('aiModel').onchange=()=>{if(store.ai&&store.ai.prov===$('aiProv').value){store.ai.model=$('aiModel').value;save();sample=makeAI(store.ai);$('aiMsg').textContent='Modelo cambiado a '+store.ai.model+'.'}};
@@ -2478,28 +2479,28 @@ $('aiSave').onclick=async()=>{
       e.code==='bad_key'?'La clave no es válida o no tiene permiso. Revisá que esté completa y sin espacios ('+String(e.message||'').slice(0,120)+').':
       (e.message||'No se pudo conectar con el proveedor. Revisá tu conexión e intentá de nuevo.');
   }
-  $('aiSave').disabled=false;aiUI();
+  $('aiSave').disabled=false;aiUI();if(store.ai&&store.ai.key)aiPanelDone();
 };
 
 /* ============ Inicio ============ */
 renderHall();
 if(inClaude){claude.use('sample').then(s=>{sample=s||null;if(sample&&run&&run.phase==='door')run.mode='free'}).catch(()=>{})}
 else{$('aiBtn').hidden=false;if(store.ai&&store.ai.key)sample=makeAI(store.ai);aiUI();
-  window.showAIGate=()=>{let skip=false;try{skip=sessionStorage.getItem('ecoe-ai-skip')==='1'}catch(e){}
+  window.showAIGate=(then)=>{let skip=false;try{skip=sessionStorage.getItem('ecoe-ai-skip')==='1'}catch(e){}
   if(!(store.ai&&store.ai.key)&&!skip&&!document.getElementById('aiGate')){
     const m=document.createElement('div');m.id='aiGate';m.className='gate';m.setAttribute('role','dialog');m.setAttribute('aria-modal','true');m.setAttribute('aria-labelledby','aiGateT');
     m.innerHTML=`<div class="panel"><h3 id="aiGateT">Antes de empezar: configurá la IA</h3><p>Con la IA podés escribirle o hablarle libremente al paciente, y el simulador corrige lo que escribís en el examen físico, los estudios y el tratamiento. Necesitás una clave gratuita de Google Gemini o de Groq; se guarda sólo en este navegador.</p><p class="muted small">Sin IA igual podés practicar todas las estaciones eligiendo entre las opciones sugeridas.</p><div class="row"><button class="btn primary" id="aiGateGo">Configurar la IA</button><button class="btn" id="aiGateNo">Continuar sin configurar</button></div></div>`;
     document.body.appendChild(m);
     const close=()=>{m.classList.add('out');setTimeout(()=>m.remove(),250)};
-    window.closeAIGate=()=>{if(document.getElementById('aiGate'))close()};
-    $('aiGateGo').onclick=()=>{close();openAI();setTimeout(()=>$('aiKey').focus(),400)};
-    $('aiGateNo').onclick=()=>{try{sessionStorage.setItem('ecoe-ai-skip','1')}catch(e){}close()};
-    setTimeout(()=>$('aiGateGo').focus(),50);
-  }};
+    window.closeAIGate=()=>{if(document.getElementById('aiGate')){close();then&&then()}};
+    $('aiGateGo').onclick=()=>{close();window.afterAIPanel=then;openAI();setTimeout(()=>$('aiKey').focus(),400)};
+    $('aiGateNo').onclick=()=>{try{sessionStorage.setItem('ecoe-ai-skip','1')}catch(e){}close();then&&then()};
+    setTimeout(()=>$('aiGateGo').focus(),50);return true;
+  }return false};
 }
 tratoUI();
 $('tratoBtn').onclick=()=>askTrato();
-if(!store.trato)askTrato(()=>window.showAIGate&&showAIGate());else window.showAIGate&&showAIGate();
+{const nextT=()=>{if(!store.trato)askTrato()};if(!(window.showAIGate&&showAIGate(nextT)))nextT()}
 </script>
 <script type="module">
 /* ============ Cuenta de Google + progreso en la nube (Firebase) ============
