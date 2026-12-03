@@ -3,8 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#FFFFFF" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#111413" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#FFFFFF" id="themeColor">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -538,7 +537,7 @@ body.st .vpanel{display:none}
       <button class="btn primary" id="homeBtn" hidden>Volver al pasillo</button>
       <div class="hopts" role="group" aria-label="Opciones">
           <button id="themeBtn">Modo nocturno</button>
-          <button id="voiceBtn">Voz del paciente: sí</button>
+          <button id="voiceBtn">Voz del paciente: no</button>
           <button id="voicesBtn">Elegir voces</button>
           <button id="tratoBtn">Me llaman: elegir</button>
           <button id="aiBtn" hidden>Configurar IA</button>
@@ -2054,9 +2053,10 @@ store.best=store.best||{};
 let cur=null, run=null, tick=null, sample=null, filter='all';
 const inClaude=!!(window.claude&&claude.use);
 
-function setTheme(t){document.documentElement.dataset.theme=t;$('themeBtn').textContent=t==='dark'?'Modo diurno':'Modo nocturno';store.theme=t;save()}
-$('themeBtn').onclick=()=>{const dark=document.documentElement.dataset.theme?document.documentElement.dataset.theme==='dark':matchMedia('(prefers-color-scheme: dark)').matches;setTheme(dark?'light':'dark')};
-setTheme(store.theme||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'));
+// Modo diurno por defecto; solo se recuerda el modo que la persona elige con el botón.
+function setTheme(t,elegido){document.documentElement.dataset.theme=t;$('themeBtn').textContent=t==='dark'?'Modo diurno':'Modo nocturno';const m=$('themeColor');if(m)m.content=t==='dark'?'#111413':'#FFFFFF';if(elegido){store.theme=t;store.themeSet=true;save()}}
+$('themeBtn').onclick=()=>setTheme(document.documentElement.dataset.theme==='dark'?'light':'dark',true);
+setTheme(store.themeSet&&store.theme?store.theme:'light');
 delete store.design;
 
 /* ============ Pasillo ============ */
@@ -2164,7 +2164,8 @@ $('xForm').onsubmit=e=>{e.preventDefault();writeSubmit('x')};$('dForm').onsubmit
 ['xIn','dIn'].forEach(id=>$(id).onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();$(id==='xIn'?'xForm':'dForm').requestSubmit()}});
 
 /* ============ Voz del paciente y conversación por voz ============ */
-let voiceOn=true;try{voiceOn=localStorage.getItem('ecoe_voice')!=='0'}catch(e){}
+// Voz del paciente apagada por defecto: se activa con el botón y se recuerda.
+let voiceOn=false;try{voiceOn=localStorage.getItem('ecoe_voice')==='1'}catch(e){}
 const SYN=window.speechSynthesis||null,SR=window.SpeechRecognition||window.webkitSpeechRecognition||null;
 function syncVoiceBtn(){$('voiceBtn').textContent='Voz del paciente: '+(voiceOn?'sí':'no');$('voiceBtn').hidden=!SYN}
 syncVoiceBtn();
@@ -2531,7 +2532,7 @@ if (firebaseConfig.apiKey && !(window.claude && claude.use)) {
   let user = null, ready = false, timer = null;
   btn.hidden = false;
 
-  const pack = () => JSON.parse(JSON.stringify({ best: store.best || {}, theme: store.theme || null, ai: store.ai || null, trato: store.trato || null }));
+  const pack = () => JSON.parse(JSON.stringify({ best: store.best || {}, theme: store.themeSet ? store.theme : null, themeSet: !!store.themeSet, ai: store.ai || null, trato: store.trato || null }));
   const push = async () => {
     if (!user || !ready) return;
     try { await setDoc(doc(db, 'users', user.uid), { data: pack(), updated: Date.now() }); msg.textContent = 'Progreso guardado ✓'; }
@@ -2560,11 +2561,11 @@ if (firebaseConfig.apiKey && !(window.claude && claude.use)) {
       const best = { ...(c.best || {}) };
       for (const [k, v] of Object.entries(store.best || {})) if (best[k] == null || v > best[k]) best[k] = v;
       store.best = best;
-      if (c.theme) store.theme = c.theme;
+      if (c.themeSet && c.theme) { store.theme = c.theme; store.themeSet = true; }
       if (c.ai && c.ai.key) store.ai = c.ai;
       if (c.trato && !store.trato) { store.trato = c.trato; tratoUI(); window.closeTratoGate && closeTratoGate(); }
       try { localStorage.setItem('ecoe-sim', JSON.stringify(store)); } catch (e) {}
-      if (store.theme) setTheme(store.theme);
+      setTheme(store.themeSet && store.theme ? store.theme : 'light');
       renderHall();
       if (store.ai && store.ai.key) { sample = makeAI(store.ai); aiUI(); window.closeAIGate && closeAIGate(); }
       ready = true; await push();
